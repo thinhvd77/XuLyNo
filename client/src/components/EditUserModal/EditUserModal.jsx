@@ -6,7 +6,7 @@ const EditUserModal = ({ isOpen, onClose, onSubmit, user }) => {
   const [role, setRole] = useState('employee');
   const [dept, setDept] = useState('');
   const [branch_code, setBranchCode] = useState('');
-  const [employeeCode, setEmployeeCode] = useState('');
+  const [employee_code, setEmployeeCode] = useState('');
   const [username, setUsername] = useState('');
 
   useEffect(() => {
@@ -68,7 +68,8 @@ const EditUserModal = ({ isOpen, onClose, onSubmit, user }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit(user.employee_code, { username, fullname, role, dept, branch_code });
+    // Pass original employee_code as ID, and include new employee_code in update data
+    onSubmit(user.employee_code, { employee_code, username, fullname, role, dept, branch_code });
   };
 
   return (
@@ -83,11 +84,17 @@ const EditUserModal = ({ isOpen, onClose, onSubmit, user }) => {
         <form onSubmit={handleSubmit}>
           <div className={styles.modalBody}>
             <div className={styles.formGroup}>
-              <label>Mã Nhân viên</label>
-              <input type="text" value={user.employee_code} />
+              <label htmlFor="edit-employee-code">Mã Nhân viên</label>
+              <input
+                type="text"
+                id="edit-employee-code"
+                value={employee_code}
+                onChange={(e) => setEmployeeCode(e.target.value)}
+                required
+              />
             </div>
             <div className={styles.formGroup}>
-              <label>Tên đăng nhập</label>
+              <label htmlFor="edit-username">Tên đăng nhập</label>
               <input
                 type="text"
                 value={username}

@@ -18,7 +18,7 @@ const io = new Server(server, {
       ? process.env.CORS_ORIGIN.split(',')
       : [
           'http://localhost',
-          'http://localhost:3000',
+          'http://localhost:8000',
           'http://127.0.0.1:5173',
           'http://10.190.0.17',
         ],

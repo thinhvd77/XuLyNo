@@ -4,9 +4,14 @@ const User = new EntitySchema({
   name: 'User',
   tableName: 'users',
   columns: {
-    employee_code: {
+    id: {
       primary: true,
+      type: 'uuid',
+      generated: 'uuid',
+    },
+    employee_code: {
       type: 'varchar',
+      unique: true,
     },
     username: {
       type: 'varchar',

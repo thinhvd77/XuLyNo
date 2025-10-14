@@ -10,7 +10,7 @@ const reportPermissionService = require('./reportPermission.service');
  */
 const toUserResponse = (user) => {
   try {
-    if (!user) {return null;}
+    if (!user) { return null; }
     const { password, ...response } = user;
     return response;
   } catch (error) {
@@ -203,13 +203,13 @@ exports.getUserById = async (id) => {
 
 /**
  * Update user by ID
- * @param {string} id - Employee code của user cần update
+ * @param {string} employeeCode - Employee code của user cần update (giữ nguyên tên tham số 'id' để backward compatible)
  * @param {object} updateData - Dữ liệu cần cập nhật
  */
 exports.updateUser = async (id, updateData) => {
   try {
     if (!id) {
-      throw new Error('User ID is required');
+      throw new Error('Employee code is required');
     }
 
     if (!updateData || typeof updateData !== 'object') {
@@ -218,9 +218,12 @@ exports.updateUser = async (id, updateData) => {
 
     const userRepository = AppDataSource.getRepository('User');
 
+    // Tìm user theo employee_code (tham số id thực chất là employee_code)
     let userToUpdate;
     try {
-      userToUpdate = await userRepository.findOneBy({ employee_code: id });
+      userToUpdate = await userRepository.findOne({
+        where: { employee_code: id },
+      });
     } catch (dbError) {
       logger.error(`Database error finding user ${id}:`, dbError);
       throw new Error('Failed to find user');
@@ -230,27 +233,40 @@ exports.updateUser = async (id, updateData) => {
       throw new Error('Người dùng không tìm thấy.');
     }
 
-    // Gộp 2 lần kiểm tra trùng lặp vào 1 câu truy vấn
-    if (updateData.username || updateData.employee_code) {
-      const checkConditions = [];
-      if (updateData.username) {checkConditions.push({ username: updateData.username });}
-      if (updateData.employee_code)
-        {checkConditions.push({ employee_code: updateData.employee_code });}
-
-      let duplicateUser;
+    // Check for duplicate username (nếu đang thay đổi username)
+    if (updateData.username && updateData.username !== userToUpdate.username) {
+      let duplicateUsername;
       try {
-        duplicateUser = await userRepository.findOne({
-          where: checkConditions,
+        duplicateUsername = await userRepository.findOne({
+          where: { username: updateData.username },
         });
       } catch (dbError) {
-        logger.error('Database error checking duplicates:', dbError);
-        throw new Error('Failed to validate user data');
+        logger.error('Database error checking duplicate username:', dbError);
+        throw new Error('Failed to validate username');
       }
 
-      // Kiểm tra trùng lặp (nhưng bỏ qua chính user đang được cập nhật)
-      if (duplicateUser && duplicateUser.employee_code !== id) {
-        throw new Error('Tên đăng nhập hoặc Mã nhân viên đã tồn tại.');
+      if (duplicateUsername) {
+        throw new Error('Tên đăng nhập đã tồn tại.');
       }
+    }
+
+    // Check for duplicate employee_code (nếu đang thay đổi employee_code)
+    if (updateData.employee_code && updateData.employee_code !== userToUpdate.employee_code) {
+      let duplicateEmployeeCode;
+      try {
+        duplicateEmployeeCode = await userRepository.findOne({
+          where: { employee_code: updateData.employee_code },
+        });
+      } catch (dbError) {
+        logger.error('Database error checking duplicate employee_code:', dbError);
+        throw new Error('Failed to validate employee code');
+      }
+
+      if (duplicateEmployeeCode) {
+        throw new Error('Mã nhân viên đã tồn tại.');
+      }
+
+      logger.info(`Changing employee_code: ${userToUpdate.employee_code} -> ${updateData.employee_code}`);
     }
 
     // Băm mật khẩu mới nếu có
@@ -263,24 +279,31 @@ exports.updateUser = async (id, updateData) => {
       }
     }
 
+    // Sử dụng entity approach để update (hoạt động tốt với cả primary key và non-primary key)
     try {
-      await userRepository.update({ employee_code: id }, updateData);
+      Object.assign(userToUpdate, updateData);
+      const savedUser = await userRepository.save(userToUpdate);
+
+      logger.info(`User updated successfully: ${id}`, {
+        oldEmployeeCode: id,
+        newEmployeeCode: savedUser.employee_code,
+        userId: savedUser.id,
+      });
+
+      return toUserResponse(savedUser);
     } catch (updateError) {
       logger.error(`Database error updating user ${id}:`, updateError);
+
+      // Check for constraint violations
+      if (updateError.code === '23505') {
+        throw new Error('Tên đăng nhập hoặc mã nhân viên đã tồn tại.');
+      }
+      if (updateError.code === '23503' || updateError.message.includes('foreign key')) {
+        throw new Error('Không thể thay đổi mã nhân viên vì có dữ liệu liên quan đang tồn tại.');
+      }
+
       throw new Error('Failed to update user');
     }
-
-    // Lấy lại thông tin user đã cập nhật
-    let updatedUser;
-    try {
-      updatedUser = await userRepository.findOneBy({ employee_code: id });
-    } catch (dbError) {
-      logger.error(`Database error retrieving updated user ${id}:`, dbError);
-      throw new Error('User updated but failed to retrieve updated data');
-    }
-
-    logger.info(`User updated successfully: ${id}`);
-    return toUserResponse(updatedUser);
   } catch (error) {
     logger.error(`Error in updateUser for ${id}:`, error);
     throw error;
@@ -294,7 +317,7 @@ exports.updateUser = async (id, updateData) => {
 exports.toggleUserStatus = async (id) => {
   const userRepository = AppDataSource.getRepository('User');
   const userToUpdate = await userRepository.findOneBy({ employee_code: id });
-  if (!userToUpdate) {throw new Error('Người dùng không tìm thấy.');}
+  if (!userToUpdate) { throw new Error('Người dùng không tìm thấy.'); }
 
   userToUpdate.status = userToUpdate.status === 'active' ? 'disabled' : 'active';
   const updatedUser = await userRepository.save(userToUpdate);
@@ -310,7 +333,7 @@ exports.toggleUserStatus = async (id) => {
 exports.changeUserPassword = async (id, newPassword, oldPassword = null, isAdmin = false) => {
   const userRepository = AppDataSource.getRepository('User');
   const userToUpdate = await userRepository.findOneBy({ employee_code: id });
-  if (!userToUpdate) {throw new Error('Người dùng không tìm thấy.');}
+  if (!userToUpdate) { throw new Error('Người dùng không tìm thấy.'); }
 
   // If not admin, require and verify old password
   if (!isAdmin) {

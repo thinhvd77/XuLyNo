@@ -26,7 +26,7 @@ app.set('trust proxy', 1);
 // Gộp toàn bộ logic CORS vào một nơi duy nhất.
 const allowedOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim())
-  : ['http://localhost', 'http://127.0.0.1:5173'];
+  : ['http://localhost:8000', 'http://127.0.0.1:5173'];
 
 const corsOptions = {
   origin: (origin, callback) => {
